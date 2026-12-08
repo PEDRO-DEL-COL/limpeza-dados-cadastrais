@@ -136,7 +136,7 @@ def avaliar(base: pd.DataFrame, pendencias: pd.DataFrame, gabarito: dict[str, pd
 def tabela_markdown(m: dict) -> str:
     """Tabela de precisão em Markdown, usada no README."""
     br = lambda n: f"{n:,}".replace(",", ".")  # noqa: E731
-    pc = lambda x: str(round(x, 1)).replace(".", ",") + "%"  # noqa: E731
+    pc = lambda x: (f"{x:.0f}" if x == 100 else f"{x:.2f}").replace(".", ",") + "%"  # noqa: E731
     d = m["dedup"]
     linhas = ["| Regra | Casos | Acertos | Precisão |", "|---|---:|---:|---:|"]
     for r in [*m["linhas"], *m["rejeicoes"]]:
