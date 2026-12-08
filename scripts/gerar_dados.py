@@ -186,7 +186,7 @@ def fmt_cep(d: str) -> str:
 def _cpf_invalido(rng: random.Random, cpf: str) -> str:
     """Troca um dígito (o resultado nunca é um CPF válido) ou vira sequência repetida."""
     if rng.random() < 0.2:
-        d = str(rng.randint(0, 9))
+        d = str(rng.randint(1, 9))
         return d * 11
     pos = rng.randint(0, 10)
     novo = str((int(cpf[pos]) + rng.randint(1, 9)) % 10)

@@ -32,12 +32,12 @@ def limpar_cep(valor: Any) -> tuple[str, str, str]:
     if re.search(r"[A-Za-z]", original):
         return "", INVALIDO, "contém letras"
     d = somente_digitos(original)
-    if len(d) not in (7, 8):
+    if not 5 <= len(d) <= 8:
         return "", INVALIDO, f"{len(d)} dígitos (esperado 8)"
     passos = []
-    if len(d) == 7:
+    if len(d) < 8:
         d = d.zfill(8)
-        passos.append("zero à esquerda recuperado")
+        passos.append("zeros à esquerda recuperados")
     if set(d) == {"0"}:
         return "", INVALIDO, "CEP zerado"
     novo = f"{d[:5]}-{d[5:]}"

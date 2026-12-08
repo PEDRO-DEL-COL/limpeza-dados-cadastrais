@@ -35,6 +35,7 @@ def limpar_nome(valor: Any) -> tuple[str, str, str]:
     if not original.strip():
         return "", VAZIO, ""
     s = original.replace("’", "'").replace("`", "'").replace("´", "'")
+    s = re.sub(r"\([^)]*\)", "", s)  # anotações como "(cliente)"
     sem_simbolos = re.sub(r"[^\w\s'.\-]|[\d_]", "", s)
     # ponto só vale depois de letra (abreviação "Ma."); hífen/apóstrofo soltos são ruído
     sem_simbolos = re.sub(r"(?<![^\W\d_])\.", "", sem_simbolos)

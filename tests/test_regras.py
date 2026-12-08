@@ -72,6 +72,7 @@ def test_nome_espacos_e_simbolos():
     assert limpar_nome("Maria Souza 123")[0] == "Maria Souza"
     assert limpar_nome("Ma*ria #Souza")[0] == "Maria Souza"
     assert limpar_nome("Ma. da Silva")[0] == "Ma. da Silva"
+    assert limpar_nome("Maria Souza (cliente)")[0] == "Maria Souza"
 
 
 def test_nome_uma_palavra_e_suspeito():
