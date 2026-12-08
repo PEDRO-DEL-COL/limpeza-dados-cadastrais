@@ -81,3 +81,83 @@ def _inferir_uf(linha: dict, registro: RegistroAlteracoes) -> None:
     if uf:
         linha["uf"] = uf
         registro.registrar(linha["id"], "uf", "", uf, "uf: inferida pela cidade")
+
+
+# --------------------------------------------------------------------------- orquestração
+@dataclass
+class Resultado:
+    base: pd.DataFrame            # Base_Limpa
+    alteracoes: pd.DataFrame      # Alteracoes
+    pendencias: pd.DataFrame      # Pendencias
+    resumo: dict                  # números do Resumo
+    segundos: float = 0.0
+
+
+def _montar_pendencias(limpeza: ResultadoLimpeza, dedup) -> pd.DataFrame:
+    """Pendências por registro final: só o que a junção/inferência não resolveu."""
+    from .registro_alteracoes import COLUNAS_PENDENCIAS
+    final = dedup.base.set_index(dedup.base["id"].astype(int))
+    linhas = []
+    for p in limpeza.problemas:
+        alvo = dedup.destino[int(p["id"])]
+        valor_final = final.at[alvo, p["campo"]]
+        if p["campo"] == "nome":
+            if len(str(valor_final).split()) >= 2:
+                continue
+        elif valor_final not in ("", None) and not (isinstance(valor_final, float) and pd.isna(valor_final)):
+            continue
+        linhas.append({"id": alvo, "nome": final.at[alvo, "nome"], "motivo": p["motivo"],
+                       "campo": p["campo"], "valor_original": p["valor_original"],
+                       "detalhe": p["detalhe"] + (f" (registro original id {p['id']})"
+                                                  if int(p["id"]) != alvo else "")})
+    for r in dedup.revisoes:
+        nome_a, nome_b = final.at[r["id_a"], "nome"], final.at[r["id_b"], "nome"]
+        detalhe = f"nomes {r['similaridade']:.0f}% parecidos + mesmo {r['chave']}: '{nome_a}' x '{nome_b}'"
+        if r.get("motivo"):
+            detalhe += f" ({r['motivo']})"
+        for lado, outro in ((r["id_a"], r["id_b"]), (r["id_b"], r["id_a"])):
+            linhas.append({"id": lado, "nome": final.at[lado, "nome"], "motivo": "Possível duplicata",
+                           "campo": "(registro)", "valor_original": f"id {lado} e id {outro}",
+                           "detalhe": detalhe})
+    df = pd.DataFrame(linhas, columns=COLUNAS_PENDENCIAS)
+    return df.assign(_k=df["id"].astype(int)).sort_values(["_k", "motivo"]).drop(columns="_k").reset_index(drop=True)
+
+
+def _qualidade_depois(base: pd.DataFrame) -> dict[str, int]:
+    saida = {}
+    for c in CAMPOS:
+        col = base[c]
+        preenchido = col.map(lambda v: v not in ("", None) and not (isinstance(v, float) and pd.isna(v)))
+        if c == "nome":
+            preenchido &= col.map(lambda v: len(str(v).split()) >= 2)
+        saida[c] = int(preenchido.sum())
+    return saida
+
+
+def processar(bruta: pd.DataFrame, hoje: date | None = None) -> Resultado:
+    """Limpeza + deduplicação + pendências + números do resumo."""
+    import time
+    from .deduplicacao import deduplicar
+    inicio = time.perf_counter()
+    limpeza = limpar_base(bruta, hoje)
+    dedup = deduplicar(limpeza.base, limpeza.registro)
+    pendencias = _montar_pendencias(limpeza, dedup)
+    alteracoes = limpeza.registro.para_dataframe()
+
+    n_in, n_out = len(bruta), len(dedup.base)
+    depois = _qualidade_depois(dedup.base)
+    resumo = {
+        "total_registros": n_in,
+        "registros_base_limpa": n_out,
+        "duplicatas_removidas": n_in - n_out,
+        "grupos_mesclados": len(dedup.grupos),
+        "pendencias": len(pendencias),
+        "registros_com_pendencia": int(pendencias["id"].nunique()) if len(pendencias) else 0,
+        "alteracoes": len(alteracoes),
+        "corrigidos_por_campo": {c: int(alteracoes[alteracoes["campo"] == c].shape[0]) for c in CAMPOS},
+        "qualidade_antes_por_campo": {c: 100 * limpeza.ok_por_campo[c] / n_in for c in CAMPOS},
+        "qualidade_depois_por_campo": {c: 100 * depois[c] / n_out for c in CAMPOS},
+        "qualidade_antes": 100 * sum(limpeza.ok_por_campo.values()) / (n_in * len(CAMPOS)),
+        "qualidade_depois": 100 * sum(depois.values()) / (n_out * len(CAMPOS)),
+    }
+    return Resultado(dedup.base, alteracoes, pendencias, resumo, time.perf_counter() - inicio)
